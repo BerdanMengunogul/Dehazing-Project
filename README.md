@@ -161,7 +161,19 @@ _To be filled in as each phase is completed._
    fixed rule on the per-image scores, not by hand: DCP's best, DCP's median, the densest
    haze (lowest hazy-input PSNR) and DCP's worst image, each from a different scene.
    `--images 1416_1 1400_3` overrides the choice.
-5. Demo (Gradio): _todo_
+5. Demo (Gradio):
+
+   ```
+   python src/demo.py            # http://127.0.0.1:7860   (--share for a temporary public link)
+   ```
+
+   Upload a hazy image (or click one of the four SOTS examples from the figures below). It
+   runs HE, CLAHE, DCP and DehazeFormer (T/S/B, indoor weights) with the same functions and
+   parameters as the results, and shows the outputs side by side with each method's runtime.
+   Runtimes are timed over the same span as in the batch scripts (array in, array out, after
+   one untimed warm-up pass). They are single runs, so they vary more than the 500-image means
+   in the table. Images larger than the "max side" slider (default 1024 px) are shrunk first.
+   Needs a CUDA GPU.
 
 ## 5. Repository structure
 
