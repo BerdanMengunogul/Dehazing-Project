@@ -8,9 +8,9 @@ authors' official code.
 
 | Method | Type | Where | Status |
 |---|---|---|---|
-| Histogram equalization (HE) | contrast enhancement baseline | `src/` (own code) | Phase 1 – todo |
-| CLAHE | contrast enhancement baseline | `src/clahe.py` (own code) | Phase 1 – todo |
-| Dark Channel Prior + guided filter | physical prior | `src/dcp.py`, `src/guided_filter.py` (own code) | Phase 1 – todo |
+| Histogram equalization (HE) | contrast enhancement baseline | `src/histeq.py` (own code) | Phase 1 – done |
+| CLAHE | contrast enhancement baseline | `src/clahe.py` (own code) | Phase 1 – done |
+| Dark Channel Prior + guided filter | physical prior | `src/dcp.py`, `src/guided_filter.py` (own code) | Phase 1 – done |
 | DehazeFormer (indoor weights) | learned (vision transformer) | `third_party/DehazeFormer/` (**third-party, MIT**) | Phase 1 – done |
 | Color Attenuation Prior | physical prior | `src/` (own code) | Phase 2 – todo |
 
@@ -100,7 +100,23 @@ Weights and data are ignored by git and are never committed.
 
 _To be filled in as each phase is completed._
 
-1. Classical methods on SOTS-indoor: _todo_
+1. Classical methods on SOTS-indoor (own code, CPU):
+
+   ```powershell
+   python src/verify_classical.py                 # checks vs. OpenCV and brute-force references (~6 s)
+   python src/run_classical.py --method all       # he, clahe, dcp, dcp-coarse (~4 min)
+   python src/evaluate.py --pred results/sots_indoor/he --method HE
+   python src/evaluate.py --pred results/sots_indoor/clahe --method CLAHE
+   python src/evaluate.py --pred results/sots_indoor/dcp --method DCP
+   python src/evaluate.py --pred results/sots_indoor/dcp-coarse --method "DCP (no refinement)"
+   ```
+
+   `run_classical.py` writes the outputs to `results/sots_indoor/<method>/` with a
+   `runtime.csv` (method call only, array in → array out, no file I/O). Parameters are the
+   papers' defaults, fixed in advance and not tuned on SOTS: HE and CLAHE on the luminance Y
+   (CLAHE: 8×8 tiles, clip limit 2.0); DCP: 15×15 patch, ω = 0.95, t0 = 0.1, top 0.1 % for A,
+   guided filter with colour guide, r = 60, ε = 10⁻⁴. `dcp-coarse` is DCP without the guided
+   filter (ablation).
 2. DehazeFormer on SOTS-indoor, official `test.py` unmodified, then timing, for each of `b`, `s`, `t`:
 
    ```powershell
@@ -152,12 +168,18 @@ SOTS-indoor, 500 images. PSNR / SSIM higher is better, CIEDE2000 lower is better
 | Method | PSNR (dB) | SSIM | CIEDE2000 | Runtime (ms/image) |
 |---|---|---|---|---|
 | Hazy input (no dehazing) | 11.97 | 0.695 | 20.32 | — |
+| HE (luminance) | 15.08 | 0.757 | 13.79 | 27 (CPU) |
+| CLAHE (luminance) | 12.98 | 0.721 | 17.78 | 42 (CPU) |
+| DCP without refinement | 17.94 | 0.789 | 8.52 | 57 (CPU) |
+| DCP + own guided filter | 19.80 | 0.853 | 7.48 | 332 (CPU) |
 | DehazeFormer-T | 35.13 | 0.987 | 1.16 | 95 (GPU) |
 | DehazeFormer-S | 36.76 | 0.990 | 0.99 | 206 (GPU) |
 | DehazeFormer-B | 37.81 | 0.991 | 0.89 | 425 (GPU) |
 
 All numbers from `src/evaluate.py` (full-resolution SSIM, on the saved 8-bit outputs).
 GPU: RTX 4050 Laptop (6 GB), FP32, batch 1, 620×460 input, including the copy to and from the GPU.
+CPU (classical methods): Intel Core i7-12700H, NumPy, one image at a time. Of DCP's 332 ms,
+~274 ms is the colour-guide guided filter (a grey guide takes ~80 ms).
 
 **Check against the paper.** The official `test.py` gives the following (paper values are from
 Table IV of the arXiv version, *to be confirmed against the published PDF*):
@@ -174,7 +196,7 @@ slightly lower than `test.py` because we score the saved 8-bit PNGs (`test.py` s
 float output before saving: −0.01 to −0.04 dB) and compute SSIM at full resolution
 (`test.py` downsamples to ~256 px first: about −0.002).
 
-_Other methods are added as they are implemented._
+_Color Attenuation Prior is added in Phase 2._
 
 ## References
 
@@ -186,3 +208,4 @@ _Other methods are added as they are implemented._
 6. B. Li, W. Ren, D. Fu, D. Tao, D. Feng, W. Zeng, Z. Wang, "Benchmarking Single-Image Dehazing and Beyond," *IEEE TIP*, vol. 28, no. 1, pp. 492–505, 2019. (RESIDE)
 7. Z. Wang, A. C. Bovik, H. R. Sheikh, E. P. Simoncelli, "Image Quality Assessment: From Error Visibility to Structural Similarity," *IEEE TIP*, vol. 13, no. 4, pp. 600–612, 2004. (SSIM)
 8. G. Sharma, W. Wu, E. N. Dalal, "The CIEDE2000 Color-Difference Formula: Implementation Notes, Supplementary Test Data, and Mathematical Observations," *Color Research & Application*, vol. 30, no. 1, pp. 21–30, 2005.
+9. R. C. Gonzalez, R. E. Woods, *Digital Image Processing*, Pearson (chapter on intensity transformations: histogram equalization).

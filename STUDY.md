@@ -5,10 +5,10 @@ matching code is written, so the notes always describe the code that actually ex
 
 Contents
 1. The haze model I = J·t + A(1−t)
-2. Histogram equalization and CLAHE — _Phase 1, step 3_
-3. Dark Channel Prior, step by step — _Phase 1, step 3_
-4. The guided filter — _Phase 1, step 3_
-5. Why DCP fails on sky and white regions — _Phase 1, step 3_
+2. Histogram equalization and CLAHE
+3. Dark Channel Prior, step by step
+4. The guided filter
+5. Why DCP fails on sky and white regions
 6. DehazeFormer and how it differs from the priors
 7. Metrics: PSNR, SSIM, CIEDE2000, runtime
 8. Color Attenuation Prior — _Phase 2_
@@ -68,6 +68,177 @@ noise in very hazy regions.
 
 **Note:** HE and CLAHE do *not* use this model at all; they only stretch contrast. That is why
 they are included as baselines: they show how much a physical model adds.
+
+---
+
+## 2. Histogram equalization and CLAHE
+
+Code: `src/histeq.py`, `src/clahe.py` (own code). Both are **contrast enhancement**, not
+dehazing: they never estimate `t` or `A`. They are baselines that answer "how far do you get
+by just stretching contrast?"
+
+**Why haze looks like low contrast.** From the haze model, `I = J·t + A(1−t)`: every pixel is
+pulled towards `A` by the same factor. Dark pixels get lifted, so the histogram is squeezed
+into a narrow, bright band. Stretching that band back out is the idea behind HE.
+
+**Luminance only.** Both methods work on `Y` of YCbCr (BT.601: `Y = 0.299R + 0.587G + 0.114B`)
+and keep the colour channels `Cb`, `Cr`. Equalizing R, G, B separately would give each channel
+its own curve and change the colours (a grey pixel would stop being grey). After changing
+`Y`, the image is converted back to RGB and clipped to [0, 1].
+
+**Global HE.** With `h(k)` the number of pixels at grey level `k` (256 levels):
+
+$$ \mathrm{cdf}(k) = \sum_{j\le k} h(j), \qquad T(k) = \mathrm{round}\Bigl(\frac{\mathrm{cdf}(k) - \mathrm{cdf}_{\min}}{N - \mathrm{cdf}_{\min}}\,(L-1)\Bigr) $$
+
+- Why it flattens the histogram: applying a variable's own CDF to it gives a uniformly
+  distributed result. Frequent levels are spread far apart and rare levels are squeezed together.
+- The curve's slope at level `k` is proportional to `h(k)`. Big peaks get stretched a lot, and
+  that is also where noise is amplified.
+- Weakness: one curve for the whole image. A large bright region (a white wall) dominates the
+  histogram and decides the curve for everything else.
+
+**CLAHE (Zuiderveld 1994).** It fixes HE's two weaknesses:
+1. *Adaptive*: the image is split into an 8×8 grid of tiles, and each tile gets its own HE curve.
+2. *Contrast limited*: before the CDF, each tile's histogram is clipped at
+   `clip_limit × (pixels per tile) / 256` (`clip_limit = 2.0`: twice the height of a flat histogram).
+   The clipped counts are spread evenly over all levels. Since the slope of the curve equals the
+   histogram height, this caps the contrast gain, so flat regions do not turn into amplified noise.
+3. *Bilinear interpolation*: a pixel is mapped by the curves of the 4 nearest tile centres and the
+   results are blended by distance. Without this, tile borders would show as visible blocks.
+
+**Implementation checks** (`src/verify_classical.py`): HE gives exactly the same 8-bit output
+as OpenCV's `equalizeHist`. CLAHE differs from OpenCV's `createCLAHE` by at most 1 grey level, on
+0.035 % of pixels (float rounding in the interpolation). OpenCV is used only for this check.
+
+**Results on SOTS-indoor** (500 images): HE 15.08 dB / SSIM 0.757 / ΔE₀₀ 13.79; CLAHE 12.98 dB /
+0.721 / 17.78 (hazy input: 11.97 / 0.695 / 20.32). Both run in tens of ms on the CPU.
+- HE does better than CLAHE here. The haze is a global veil, and one global stretch removes much
+  of it: the darkest pixels are pushed back to black.
+- CLAHE boosts *local* detail, but each tile is stretched only up to the clip limit, so the
+  overall veil (the low global contrast) mostly stays. It looks sharper but is still hazy.
+- Neither restores colour saturation (Cb and Cr are unchanged), and neither knows *where* the
+  haze is thick. DCP does both.
+
+## 3. Dark Channel Prior, step by step
+
+Code: `src/dcp.py` (own code). Paper: He, Sun, Tang, CVPR 2009 / TPAMI 2011.
+
+**The prior (an observation about clear images).** In most patches of haze-free outdoor images
+that are not sky, *at least one colour channel has some pixels that are very dark*: shadows,
+colourful objects (a red object has little green and blue), dark objects. So the **dark channel**
+
+$$ J^{\text{dark}}(x) = \min_{y\in\Omega(x)}\ \min_{c\in\{R,G,B\}} J^c(y) \approx 0 $$
+
+(`Ω(x)` = 15×15 patch around x). Haze adds `A(1−t)` to every pixel, which lifts exactly those
+dark pixels. So in a *hazy* image the dark channel is bright where the haze is thick: it is a
+rough haze-thickness map.
+
+**Step 1: dark channel** (`dark_channel`). Per-pixel minimum over R, G, B, then a 15×15 minimum
+filter. The minimum over a square is separable (rows, then columns), so it costs 2×15
+comparisons per pixel instead of 225.
+
+**Step 2: atmospheric light A** (`atmospheric_light`). Take the 0.1 % pixels with the brightest
+dark channel (the most haze-opaque ones, where `I ≈ A` because `t ≈ 0`). Among those, take the
+one with the highest intensity in `I`, and its colour is `A`. Taking simply the brightest pixel of
+the image would often hit a lamp or a white object instead of the haze.
+
+**Step 3: coarse transmission** (`transmission`). Divide the haze model by `A` and take the dark
+channel of both sides, assuming `t` is constant within a patch:
+
+$$ \min\min \frac{I}{A} = t\cdot\underbrace{\min\min\frac{J}{A}}_{\approx\,0\ \text{(prior)}} + (1-t) \;\Rightarrow\; \tilde t(x) = 1 - \omega\,\min_{y\in\Omega(x)}\min_c \frac{I^c(y)}{A^c} $$
+
+`ω = 0.95` deliberately leaves 5 % of the haze. Without any haze, distant things look unnaturally
+flat, and it also guards against over-correcting. `t̃` is constant-ish per 15×15 patch, so it
+has **blocks and halos** at depth edges (see the coarse `t` in the figures).
+
+**Step 4: refine t with the guided filter** (`refine_transmission`, section 4). The guide is the
+hazy RGB image, with `r = 60` and `ε = 10⁻⁴`. The paper used soft matting here, which is much slower.
+
+**Step 5: recover J** (`recover`):
+
+$$ J(x) = \frac{I(x) - A}{\max(t(x),\,t_0)} + A, \qquad t_0 = 0.1 $$
+
+`t0` caps the amplification at 10×. Where `t → 0`, `I − A` is mostly noise.
+
+**Parameters** are the papers' values (15×15, ω = 0.95, t0 = 0.1, top 0.1 %, r = 60,
+ε = 10⁻⁴). They were fixed in advance and **not tuned on SOTS**: tuning on the test set would
+make the comparison unfair. Sensitivity to them is Phase 2, step 9.
+
+**Results on SOTS-indoor:** DCP 19.80 dB / SSIM 0.853 / ΔE₀₀ 7.48, 332 ms per image (CPU).
+Without the refinement (step 4 skipped): 17.94 dB / 0.789 / 8.52, 57 ms. So the guided filter is
+worth +1.9 dB and +0.06 SSIM, because it removes the halos.
+
+**Where the time goes** (one 620×460 image, i7-12700H): dark channel ~18 ms, A ~1 ms, transmission
+~22 ms, guided filter (colour guide) ~274 ms, recovery ~14 ms. The colour guided filter needs ~20
+box filters plus a 3×3 matrix inverse per pixel. A grey guide would take ~80 ms (but sees no
+edges between colours of equal brightness).
+
+## 4. The guided filter
+
+Code: `src/guided_filter.py` (own code). Paper: He, Sun, Tang, ECCV 2010 / TPAMI 2013.
+
+**What it is for.** Smooth an input `p` (here the blocky `t̃`) while making it follow the edges of
+a *guidance* image `I` (here the hazy image). It is an edge-preserving filter like the bilateral
+filter, but it costs O(N) whatever the radius, and it does not produce gradient-reversal artefacts.
+
+**Local linear model.** In every window `w_k` (radius r) the output is a linear function of the guide:
+
+$$ q_i = a_k I_i + b_k \quad (i \in w_k) $$
+
+So `∇q = a ∇I`: q can only have an edge where I has one. `a_k, b_k` minimise
+`Σ (a_k I_i + b_k − p_i)² + ε a_k²` (least squares with a penalty on `a`). The solution:
+
+$$ a_k = \frac{\mathrm{cov}_k(I,p)}{\mathrm{var}_k(I) + \varepsilon}, \qquad b_k = \bar p_k - a_k \bar I_k $$
+
+- **Edge** in the window (`var(I) ≫ ε`): `a ≈ cov/var`, and q follows the guide's structure.
+- **Flat** window (`var(I) ≪ ε`): `a ≈ 0`, `b ≈ mean(p)`, so q is just p averaged.
+- So **ε decides what counts as an edge** (in intensity², e.g. ε = 10⁻⁴ ↔ std 0.01) and
+  **r** is the smoothing scale.
+
+Every pixel lies in (2r+1)² windows, each with its own (a, b), so the output averages them:
+`q_i = mean(a)_i · I_i + mean(b)_i`.
+
+**Colour guide.** `a_k` becomes a 3-vector: `a_k = (Σ_k + εU)⁻¹ cov_k(I, p)`, with `Σ_k` the 3×3
+colour covariance in the window. This catches edges between regions of equal brightness but
+different colour. The 3×3 inverse is written out with cofactors and vectorised over all pixels.
+
+**Why O(N): the box filter.** Every quantity above is a window mean. With a cumulative sum
+`S(j) = x(0)+…+x(j−1)`, the sum over `[lo, hi)` is `S(hi) − S(lo)`, two look-ups whatever the
+width. 2-D sums are done rows first, then columns. At the borders the window is cut to the image
+and divided by the real pixel count (as in the authors' MATLAB code).
+
+**Checks** (`src/verify_classical.py`): grey and colour versions match a brute-force
+implementation (explicit least squares in every window) to ~10⁻¹⁵; the box filter matches a
+brute-force mean and OpenCV's `boxFilter` (interior); a constant input stays constant; with
+guide = input and ε → 0 the filter is the identity.
+
+## 5. Why DCP fails on sky and white regions
+
+The prior assumes every patch contains a dark pixel in some channel. **Bright, colourless
+regions break it:** sky, white walls, white tables, paper, light sources. There `min_c J^c` is
+large even without haze, so:
+
+1. The dark channel is high, and DCP reads that as thick haze.
+2. `t̃ = 1 − ω·dark(I/A)` comes out far too small, often near `t0`.
+3. Recovery divides `I − A` by that small t. Since `I` is close to `A`, the result is pushed
+   towards black or towards a strong colour cast, and noise and compression artefacts are
+   amplified ×10.
+
+**In SOTS-indoor** there is no sky, but there are white walls, ceilings and tables. The clearest
+case is **scene 1416** (a large white dining table, a white wall on the right). Its ground-truth
+dark channel has a mean of 0.40, the highest of all 50 scenes (median 0.19, lowest 0.06): the
+prior is plainly false there. DCP's transmission on the table drops to ~0.2, and the table comes
+out dark and purple-grey; the wall gets a blue cast. Scene 1416 has the 10 worst DCP scores of
+all 500 images (~11.0 dB, *below* the hazy input). This is the failure-case figure in step 5.
+
+**Second effect, on A:** the brightest dark-channel pixels can be on a white object instead of in
+the haze. On SOTS the estimated A is nearly pure white (≈ [1, 1, 1]) on every image we looked
+at. If a white surface is picked instead of the haze, A is wrong for the whole image.
+
+**Fixes in the literature** (not implemented here): treat bright regions separately (e.g.
+segment the sky and give it a fixed t), raise t0, or use another prior. The Color Attenuation
+Prior (Phase 2) uses brightness − saturation instead of the dark channel, and learned methods
+such as DehazeFormer avoid hand-made assumptions altogether.
 
 ---
 
@@ -200,4 +371,4 @@ SOTS-indoor images. Any dehazing method has to beat this to be doing something u
 
 ---
 
-_Sections 2–6 and 8–10 are added together with the corresponding code._
+_Sections 8–10 are added together with the corresponding code._
