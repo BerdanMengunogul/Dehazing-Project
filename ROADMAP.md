@@ -8,7 +8,7 @@ Build order. A step is ticked only when it runs end-to-end. Each phase is finish
 - [x] **2. Evaluation script** (`src/evaluate.py`): PSNR, SSIM, CIEDE2000, runtime (ms/image) over a folder of outputs vs. GT → CSV
 - [x] **4. DehazeFormer on SOTS-indoor**: official `test.py`, unmodified, `-b` (+ `-s`, `-t` for runtime); check the score against the paper *(done before step 3: dependency risk)*
 - [x] **3. Classical methods from scratch**: histogram equalization, CLAHE, own guided filter, Dark Channel Prior (`python src/verify_classical.py` passes)
-- [ ] **5. Results**: one table (all methods × PSNR / SSIM / CIEDE2000 / runtime); side-by-side figures for ~4 images (hazy / HE / CLAHE / DCP / DehazeFormer / GT), including one DCP failure case (sky / white regions)
+- [x] **5. Results** (`python src/make_results.py`): one table (all methods × PSNR / SSIM / CIEDE2000 / runtime); side-by-side figures for ~4 images (hazy / HE / CLAHE / DCP / DehazeFormer / GT), including one DCP failure case (sky / white regions)
 - [ ] **6. Demo**: Gradio app, upload a hazy image → all methods side by side with runtimes
 - [ ] **STUDY.md for Phase 1**: each method, metrics, DehazeFormer vs. priors, why DCP fails on sky, 15 likely questions with answers
 

@@ -229,7 +229,8 @@ case is **scene 1416** (a large white dining table, a white wall on the right). 
 dark channel has a mean of 0.40, the highest of all 50 scenes (median 0.19, lowest 0.06): the
 prior is plainly false there. DCP's transmission on the table drops to ~0.2, and the table comes
 out dark and purple-grey; the wall gets a blue cast. Scene 1416 has the 10 worst DCP scores of
-all 500 images (~11.0 dB, *below* the hazy input). This is the failure-case figure in step 5.
+all 500 images (~11.0 dB, *below* the hazy input). Figure: `results/figures/dcp_failure_1416_1.png`
+(GT dark channel, hazy dark channel, transmission) and the last row of `compare_all.png`.
 
 **Second effect, on A:** the brightest dark-channel pixels can be on a white object instead of in
 the haze. On SOTS the estimated A is nearly pure white (≈ [1, 1, 1]) on every image we looked
