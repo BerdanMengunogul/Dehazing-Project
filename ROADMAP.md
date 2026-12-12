@@ -5,7 +5,7 @@ Build order. A step is ticked only when it runs end-to-end. Each phase is finish
 ## Phase 1 — presentation
 
 - [x] **1. Setup**: requirements, .gitignore, README skeleton, environment, dataset layout, DehazeFormer code + indoor weights in `third_party/` (`python src/check_setup.py` passes)
-- [ ] **2. Evaluation script** (`src/evaluate.py`): PSNR, SSIM, CIEDE2000, runtime (ms/image) over a folder of outputs vs. GT → CSV
+- [x] **2. Evaluation script** (`src/evaluate.py`): PSNR, SSIM, CIEDE2000, runtime (ms/image) over a folder of outputs vs. GT → CSV
 - [ ] **4. DehazeFormer on SOTS-indoor**: official `test.py`, unmodified, `-b` (+ `-s`, `-t` for runtime); check the score against the paper *(done before step 3: dependency risk)*
 - [ ] **3. Classical methods from scratch**: histogram equalization, CLAHE, own guided filter, Dark Channel Prior
 - [ ] **5. Results**: one table (all methods × PSNR / SSIM / CIEDE2000 / runtime); side-by-side figures for ~4 images (hazy / HE / CLAHE / DCP / DehazeFormer / GT), including one DCP failure case (sky / white regions)

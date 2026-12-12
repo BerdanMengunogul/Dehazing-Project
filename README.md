@@ -102,7 +102,20 @@ _To be filled in as each phase is completed._
 
 1. Classical methods on SOTS-indoor: _todo_
 2. DehazeFormer on SOTS-indoor: _todo_
-3. Evaluation (PSNR / SSIM / CIEDE2000 / runtime → CSV): _todo_
+3. Evaluation (PSNR / SSIM / CIEDE2000 / runtime → CSV), one call per method:
+
+   ```powershell
+   python src/evaluate.py --pred <folder with the method's outputs> --method "<name>"
+   # e.g. the "no dehazing" baseline: score the hazy inputs themselves
+   python src/evaluate.py --pred data/RESIDE-IN/test/hazy --method "Hazy input"
+   ```
+
+   Outputs are matched to `data/RESIDE-IN/test/GT/` by file name. Writes
+   `results/per_image/<method>.csv` (one row per image, with scene and haze setting) and
+   adds/replaces the method's row in `results/metrics.csv` (means). Runtime is read from a
+   `runtime.csv` (`filename,ms`) in the output folder, written by the script that ran the
+   method; without it the runtime column stays empty. Uses all CPU cores (`--workers N` to
+   limit); ~2 min for the 500 SOTS images.
 4. Figures and table: _todo_
 5. Demo (Gradio): _todo_
 
@@ -119,7 +132,13 @@ AI_USAGE.md          log of AI-tool usage (for the report's Statement of AI Usag
 
 ## 6. Results
 
-_To be filled in._
+SOTS-indoor, 500 images. PSNR / SSIM higher is better, CIEDE2000 lower is better.
+
+| Method | PSNR (dB) | SSIM | CIEDE2000 | Runtime (ms/image) |
+|---|---|---|---|---|
+| Hazy input (no dehazing) | 11.97 | 0.695 | 20.32 | — |
+
+_Other methods are added as they are implemented._
 
 ## References
 

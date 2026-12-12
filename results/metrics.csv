@@ -1,0 +1,2 @@
+method,n_images,psnr,ssim,ciede2000,runtime_ms
+Hazy input,500,11.9748,0.6947,20.3176,
