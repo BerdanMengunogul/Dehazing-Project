@@ -98,7 +98,24 @@ Weights and data are ignored by git and are never committed.
 
 ## 4. Running
 
-_To be filled in as each phase is completed._
+### Quick start: one command
+
+`run_all.ps1` (own code) runs every step below in order with the venv's Python. You don't
+need to activate the environment first.
+
+```powershell
+.\run_all.ps1          # everything: check → classical → DehazeFormer → evaluate → results
+.\run_all.ps1 demo     # only the Gradio demo
+```
+
+You can also run one step at a time: `.\run_all.ps1 check | classical | dehazeformer | evaluate | results | demo`.
+Options: `-Venv <folder>` if the environment is not at `%USERPROFILE%\venvs\dehaze`, and
+`-Models b` to run only DehazeFormer-B instead of B, S and T. The script stops at the first
+failing command. The only exception is the expected crash at the end of `test.py` (see step 2),
+which it checks by counting the 500 output images. If Windows says running scripts is
+disabled, use `powershell -ExecutionPolicy Bypass -File .\run_all.ps1`.
+
+### Step by step
 
 1. Classical methods on SOTS-indoor (own code, CPU):
 
@@ -178,6 +195,7 @@ _To be filled in as each phase is completed._
 ## 5. Repository structure
 
 ```
+run_all.ps1          own code: runs the whole pipeline (or one step) with one command
 src/                 own code: methods, evaluation, figures, demo
 third_party/         unmodified third-party code (DehazeFormer, MIT license)
 data/                datasets (not in git)
