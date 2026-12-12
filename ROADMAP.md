@@ -1,0 +1,28 @@
+# Roadmap
+
+Build order. A step is ticked only when it runs end-to-end. Each phase is finished before the next one starts.
+
+## Phase 1 — presentation
+
+- [x] **1. Setup**: requirements, .gitignore, README skeleton, environment, dataset layout, DehazeFormer code + indoor weights in `third_party/` (`python src/check_setup.py` passes)
+- [ ] **2. Evaluation script** (`src/evaluate.py`): PSNR, SSIM, CIEDE2000, runtime (ms/image) over a folder of outputs vs. GT → CSV
+- [ ] **4. DehazeFormer on SOTS-indoor**: official `test.py`, unmodified, `-b` (+ `-s`, `-t` for runtime); check the score against the paper *(done before step 3: dependency risk)*
+- [ ] **3. Classical methods from scratch**: histogram equalization, CLAHE, own guided filter, Dark Channel Prior
+- [ ] **5. Results**: one table (all methods × PSNR / SSIM / CIEDE2000 / runtime); side-by-side figures for ~4 images (hazy / HE / CLAHE / DCP / DehazeFormer / GT), including one DCP failure case (sky / white regions)
+- [ ] **6. Demo**: Gradio app, upload a hazy image → all methods side by side with runtimes
+- [ ] **STUDY.md for Phase 1**: each method, metrics, DehazeFormer vs. priors, why DCP fails on sky, 15 likely questions with answers
+
+## Phase 2 — final code + report
+
+- [ ] **7. Color Attenuation Prior**: own implementation, evaluated on SOTS
+- [ ] **8. RTTS (real haze)**: all methods; no-reference metrics NIQE, BRISQUE (+ FADE if a usable implementation exists, marked third-party)
+- [ ] **9. Analysis**: SOTS results by haze density; quality-vs-runtime plot; DCP parameter sensitivity (patch size, ω, t₀, guided filter radius)
+- [ ] **10. Final README**: reproduces everything from a fresh clone
+- [ ] **STUDY.md and AI_USAGE.md complete**
+
+## Standing rules
+
+- Third-party code only in `third_party/`, clearly marked in comments and README.
+- Every citation real and verifiable; no invented references or numbers.
+- Every function commented: what it does, the math, why each step.
+- `AI_USAGE.md` updated after every step.
