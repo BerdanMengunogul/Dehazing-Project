@@ -9,7 +9,7 @@ Contents
 3. Dark Channel Prior, step by step — _Phase 1, step 3_
 4. The guided filter — _Phase 1, step 3_
 5. Why DCP fails on sky and white regions — _Phase 1, step 3_
-6. DehazeFormer and how it differs from the priors — _Phase 1, step 4_
+6. DehazeFormer and how it differs from the priors
 7. Metrics: PSNR, SSIM, CIEDE2000, runtime
 8. Color Attenuation Prior — _Phase 2_
 9. No-reference metrics: NIQE, BRISQUE, FADE — _Phase 2_
@@ -70,6 +70,72 @@ noise in very hazy regions.
 they are included as baselines: they show how much a physical model adds.
 
 ---
+
+## 6. DehazeFormer and how it differs from the priors
+
+Paper: Song et al., IEEE TIP 2023. Code: `third_party/DehazeFormer` (official, unmodified).
+Model definition: `models/dehazeformer.py`. Weights: the authors' "indoor" models, trained on
+RESIDE ITS (indoor training set), so SOTS-indoor is in-distribution for them.
+
+**The idea in one sentence.** Instead of a hand-made rule (dark channel, colour attenuation),
+a network learns the mapping hazy → clear from many training pairs.
+
+**Architecture (what the code does).**
+- A **U-Net shape** with 5 stages: full resolution → ½ → ¼ → ½ → full. Downsampling with
+  strided convolutions (`PatchEmbed`), upsampling with `PatchUnEmbed` (pixel shuffle), and
+  skip connections from encoder to decoder so fine detail is not lost.
+- Each stage is a stack of **Transformer blocks** in the style of the Swin Transformer:
+  self-attention inside **8×8 windows** (attention over the whole image would cost
+  O((HW)²)), with every other block shifting the windows so information crosses window borders.
+- Changes the authors made for dehazing (all visible in the code):
+  - **RLN (rescaled layer normalisation)**: normal LayerNorm removes each feature's mean and
+    std, but in dehazing those statistics *carry* information (haze changes brightness and
+    contrast). RLN normalises, then multiplies/adds back values learned from the removed std/mean.
+  - **ReLU instead of GELU** in the MLP.
+  - **Spatial information aggregation**: a 5×5 depthwise convolution in parallel with the
+    window attention, so the block sees local neighbourhoods across window borders. In
+    DehazeFormer-B, only the *last* ¼, ½ and ¾ of the blocks in stages 1–3 use attention
+    (`attn_ratio`); the others, and all of stages 4–5, are convolution only.
+  - **SK fusion** instead of plain concatenation at the skip connections: a small channel
+    attention learns how much to take from the skip and how much from the upsampled path.
+- **Soft reconstruction** (end of `forward`): the network does not output the clear image
+  directly. It outputs a 1-channel map K and a 3-channel map B and returns
+  $$ J = K \odot I - B + I $$
+  Compare with the haze model solved for J: J = I/t − A/t + A. Setting K = 1/t − 1 and
+  B = A(1/t − 1) gives exactly that form. So the output layer is shaped like the physics,
+  but K and B are free per pixel and learned, not derived from a prior.
+
+**T / S / B variants**: same widths (24, 48, 96, 48, 24 channels) and design, only the
+number of blocks per stage grows: T (4, 4, 4, 2, 2), S (8, 8, 8, 4, 4), B (16, 16, 16, 8, 8)
+(`dehazeformer_t/s/b()` in the model file; T also uses no attention in stage 1). That is why
+the runtime roughly doubles from T to S to B (95 → 206 → 425 ms). Paper
+#Param / MACs at 256×256: T 0.69 M / 6.7 G, S 1.28 M / 13.1 G, B 2.51 M / 25.8 G
+(*to be confirmed against the paper*).
+
+**Our results on SOTS-indoor** (see README §6): B 37.81 dB / SSIM 0.991 / ΔE₀₀ 0.89, i.e.
++26 dB over the hazy input. The official `test.py` reproduces the paper's 37.84 dB exactly.
+
+**Why it is slow on our GPU (425 ms per 620×460 image for B).** Stages 1 and 5 run at full
+resolution (patch size 1): 24 blocks on 620×460 positions. The PyTorch profiler showed that
+about half of the GPU time goes to memory-bound operations (reshaping into windows, padding,
+normalisation, element-wise maths), not to matrix multiplications, and a laptop GPU has limited
+memory bandwidth. MACs alone therefore underestimate the runtime. The paper does not report a
+runtime, so there is nothing to compare against.
+
+**How it differs from the priors (DCP, CAP).**
+
+| | Priors (DCP, CAP) | DehazeFormer |
+|---|---|---|
+| Knowledge comes from | a hand-designed statistical rule | ~14k training pairs (ITS) |
+| Estimates | t and A explicitly, then inverts the haze model | K and B implicitly, end to end |
+| Training data needed | none | yes, paired hazy/clear images |
+| Fails when | the rule does not hold (DCP: sky/white objects) | the input looks unlike the training data (e.g. real haze vs. synthetic) |
+| Runtime | CPU, no GPU needed | GPU, millions of parameters |
+| Interpretability | every step can be explained | largely a black box |
+
+Key caveat for the comparison: SOTS is synthesised with the *same* haze model and the *same*
+kind of indoor scenes as ITS, so SOTS strongly favours a network trained on ITS. RTTS (real
+haze, Phase 2) is the fairer test of generalisation.
 
 ## 7. Metrics: PSNR, SSIM, CIEDE2000, runtime
 

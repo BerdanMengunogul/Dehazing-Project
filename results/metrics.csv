@@ -1,2 +1,5 @@
 method,n_images,psnr,ssim,ciede2000,runtime_ms
 Hazy input,500,11.9748,0.6947,20.3176,
+DehazeFormer-T,500,35.1333,0.9872,1.1566,95.5159
+DehazeFormer-S,500,36.7577,0.9896,0.9891,206.2488
+DehazeFormer-B,500,37.8057,0.9914,0.8940,425.3847

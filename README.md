@@ -11,7 +11,7 @@ authors' official code.
 | Histogram equalization (HE) | contrast enhancement baseline | `src/` (own code) | Phase 1 – todo |
 | CLAHE | contrast enhancement baseline | `src/clahe.py` (own code) | Phase 1 – todo |
 | Dark Channel Prior + guided filter | physical prior | `src/dcp.py`, `src/guided_filter.py` (own code) | Phase 1 – todo |
-| DehazeFormer (indoor weights) | learned (vision transformer) | `third_party/DehazeFormer/` (**third-party, MIT**) | Phase 1 – todo |
+| DehazeFormer (indoor weights) | learned (vision transformer) | `third_party/DehazeFormer/` (**third-party, MIT**) | Phase 1 – done |
 | Color Attenuation Prior | physical prior | `src/` (own code) | Phase 2 – todo |
 
 > **Third-party code policy.** Everything outside `third_party/` was written for this project.
@@ -101,7 +101,22 @@ Weights and data are ignored by git and are never committed.
 _To be filled in as each phase is completed._
 
 1. Classical methods on SOTS-indoor: _todo_
-2. DehazeFormer on SOTS-indoor: _todo_
+2. DehazeFormer on SOTS-indoor, official `test.py` unmodified, then timing, for each of `b`, `s`, `t`:
+
+   ```powershell
+   cd third_party/DehazeFormer
+   python test.py --model dehazeformer-b --dataset RESIDE-IN --exp indoor --data_dir ../../data/ --result_dir ../../results/dehazeformer_official/ --num_workers 4
+   cd ../..
+   python src/time_dehazeformer.py --model dehazeformer-b
+   python src/evaluate.py --pred results/dehazeformer_official/RESIDE-IN/dehazeformer-b/imgs --method DehazeFormer-B
+   ```
+
+   `test.py` writes the 500 outputs and its own per-image `results.csv`, then **crashes on its
+   very last line on Windows**: it renames the CSV to a name containing `|` (e.g.
+   `37.84 | 0.9936.csv`), which Windows does not allow. Everything has been written by then,
+   so the crash is harmless; the code is left unmodified on purpose.
+   `src/time_dehazeformer.py` (own code) imports the third-party model and times inference
+   only, writing `runtime.csv` next to the outputs (the official code has no timing).
 3. Evaluation (PSNR / SSIM / CIEDE2000 / runtime → CSV), one call per method:
 
    ```powershell
@@ -137,6 +152,27 @@ SOTS-indoor, 500 images. PSNR / SSIM higher is better, CIEDE2000 lower is better
 | Method | PSNR (dB) | SSIM | CIEDE2000 | Runtime (ms/image) |
 |---|---|---|---|---|
 | Hazy input (no dehazing) | 11.97 | 0.695 | 20.32 | — |
+| DehazeFormer-T | 35.13 | 0.987 | 1.16 | 95 (GPU) |
+| DehazeFormer-S | 36.76 | 0.990 | 0.99 | 206 (GPU) |
+| DehazeFormer-B | 37.81 | 0.991 | 0.89 | 425 (GPU) |
+
+All numbers from `src/evaluate.py` (full-resolution SSIM, on the saved 8-bit outputs).
+GPU: RTX 4050 Laptop (6 GB), FP32, batch 1, 620×460 input, including the copy to and from the GPU.
+
+**Check against the paper.** The official `test.py` gives the following (paper values are from
+Table IV of the arXiv version, *to be confirmed against the published PDF*):
+
+| Model | official `test.py` PSNR / SSIM | paper PSNR / SSIM |
+|---|---|---|
+| DehazeFormer-T | 35.15 / 0.9893 | 35.15 / 0.989 |
+| DehazeFormer-S | 36.79 / 0.9918 | 36.82 / 0.992 |
+| DehazeFormer-B | 37.84 / 0.9936 | 37.84 / 0.994 |
+
+T and B are reproduced exactly; S is 0.03 dB lower (the official README notes that small
+differences come from the image codec of the installed OpenCV build). Our own table is
+slightly lower than `test.py` because we score the saved 8-bit PNGs (`test.py` scores the
+float output before saving: −0.01 to −0.04 dB) and compute SSIM at full resolution
+(`test.py` downsamples to ~256 px first: about −0.002).
 
 _Other methods are added as they are implemented._
 

@@ -16,6 +16,7 @@ results/**/*.jpg
 results/**/*.jpeg
 results/**/*.bmp
 third_party/DehazeFormer/results/
+results/*.log
 
 # ---- Python ----
 __pycache__/
