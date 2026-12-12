@@ -1,6 +1,6 @@
 # Single-Image Dehazing: Classical Priors vs. DehazeFormer
 
-CEN 415 Image Processing — course project (and start of graduation project).
+CEN 415 Image Processing — Course Project
 
 Compares hand-crafted dehazing methods, **implemented from scratch in this repo**, with the
 transformer-based **DehazeFormer** (Song et al., IEEE TIP 2023), which is run unmodified from the
