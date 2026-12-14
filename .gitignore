@@ -40,3 +40,6 @@ desktop.ini
 
 # ---- Claude Code local settings ----
 .claude/
+
+# ---- Personal study notes: kept local only ----
+STUDY.md
