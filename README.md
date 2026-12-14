@@ -301,7 +301,7 @@ more than ~⅔ of a pixel as haze (≤ 3× amplification), while DCP allows up t
 2. K. He, J. Sun, X. Tang, "Single Image Haze Removal Using Dark Channel Prior," *IEEE TPAMI*, vol. 33, no. 12, pp. 2341–2353, 2011 (conference version: CVPR 2009).
 3. K. He, J. Sun, X. Tang, "Guided Image Filtering," *IEEE TPAMI*, vol. 35, no. 6, pp. 1397–1409, 2013 (conference version: ECCV 2010).
 4. K. Zuiderveld, "Contrast Limited Adaptive Histogram Equalization," in *Graphics Gems IV*, Academic Press, 1994, pp. 474–485.
-5. Q. Zhu, J. Mai, L. Shao, "A Fast Single Image Haze Removal Algorithm Using Color Attenuation Prior," *IEEE TIP*, vol. 24, no. 11, pp. 3522–3533, 2015. DOI 10.1109/TIP.2015.2446191 (parameter values read from the authors' accepted manuscript).
+5. Q. Zhu, J. Mai, L. Shao, "A Fast Single Image Haze Removal Algorithm Using Color Attenuation Prior," *IEEE TIP*, vol. 24, no. 11, pp. 3522–3533, Nov. 2015. DOI [10.1109/TIP.2015.2446191](https://doi.org/10.1109/TIP.2015.2446191) (open access; details checked on IEEE Xplore, parameter values read from the paper's text).
 6. B. Li, W. Ren, D. Fu, D. Tao, D. Feng, W. Zeng, Z. Wang, "Benchmarking Single-Image Dehazing and Beyond," *IEEE TIP*, vol. 28, no. 1, pp. 492–505, 2019. (RESIDE)
 7. Z. Wang, A. C. Bovik, H. R. Sheikh, E. P. Simoncelli, "Image Quality Assessment: From Error Visibility to Structural Similarity," *IEEE TIP*, vol. 13, no. 4, pp. 600–612, 2004. (SSIM)
 8. G. Sharma, W. Wu, E. N. Dalal, "The CIEDE2000 Color-Difference Formula: Implementation Notes, Supplementary Test Data, and Mathematical Observations," *Color Research & Application*, vol. 30, no. 1, pp. 21–30, 2005.
