@@ -9,12 +9,14 @@ Two kinds of reference, neither used by the methods themselves:
   up to rounding.
 - Slow brute-force versions written straight from the formulas (explicit loops over
   windows) for the box filter, the guided filter (grey and colour guide) and the min filter.
+- Python's colorsys (HSV conversion, for CAP) and synthetic haze with known A and depth.
   Being slow and obvious, they are easy to check by reading; the fast versions must match
   them to floating-point precision.
 
 Prints one line per check and exits with status 1 if any check fails.
 """
 
+import colorsys
 import sys
 from pathlib import Path
 
@@ -22,6 +24,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cap import THETA0, THETA1, THETA2, cap_dehaze_full, hsv_value_saturation, recover  # noqa: E402
 from clahe import clahe_channel  # noqa: E402
 from dcp import atmospheric_light, dark_channel, dcp_dehaze_full, min_filter  # noqa: E402
 from guided_filter import box_filter, guided_filter_color, guided_filter_gray  # noqa: E402
@@ -160,6 +163,27 @@ def main() -> None:
     A_est = atmospheric_light(hazy, dark_channel(hazy, 15))
     check("atmospheric light on synthetic haze", np.abs(A_est - A_true).max() < 1e-12, f"A = {np.round(A_est, 4)}")
 
+    # CAP: V and S equal Python's own HSV conversion (colorsys), pixel by pixel
+    px = imgs[0].reshape(-1, 3)[::97]                     # ~3000 pixels, sampled
+    ref = np.array([colorsys.rgb_to_hsv(*c)[1:] for c in px])
+    v, s = hsv_value_saturation(px[None])
+    err = max(np.abs(v[0] - ref[:, 1]).max(), np.abs(s[0] - ref[:, 0]).max())
+    check("CAP: HSV value/saturation vs colorsys", err < 1e-12, f"max error {err:.1e}")
+    v, s = hsv_value_saturation(np.zeros((2, 2, 3)))
+    check("CAP: saturation of black is 0", not s.any() and np.isfinite(s).all(), "no division by zero")
+
+    # CAP recovery inverts the haze model when A and the depth are known (t inside [0.1, 0.9])
+    d_true = rng.uniform(0.2, 2.0, clear.shape[:2])     # t = exp(-d) in [0.135, 0.82]
+    hazy = clear * np.exp(-d_true)[..., None] + A_true * (1 - np.exp(-d_true)[..., None])
+    J, _ = recover(hazy, A_true, d_true)
+    err = np.abs(J - clear).max()
+    check("CAP: recovery inverts the haze model", err < 1e-12, f"max error {err:.1e}")
+
+    # CAP depth model: a pure grey pixel of brightness v has depth theta0 + theta1 v
+    res = cap_dehaze_full(np.full((20, 20, 3), 0.5), refine=False)
+    err = np.abs(res.d_raw - (THETA0 + THETA1 * 0.5)).max()
+    check("CAP: depth of a grey image", err < 1e-12, f"d = {res.d_raw[0, 0]:.6f}, theta2 = {THETA2}")
+
     # DCP improves the PSNR over the hazy input on real SOTS images (sanity, not a benchmark)
     gt_dir = HAZY.parent / "GT"
     gains = []
@@ -168,6 +192,13 @@ def main() -> None:
         mse = lambda a: np.mean((a - gt) ** 2)  # noqa: E731
         gains.append(10 * np.log10(mse(img) / mse(dcp_dehaze_full(img).J)))
     check("DCP raises PSNR on SOTS sample", np.mean(gains) > 0,
+          f"mean gain {np.mean(gains):+.2f} dB, improved on {sum(g > 0 for g in gains)}/{len(gains)} images")
+    gains = []
+    for path, img in zip(paths, imgs):
+        gt = read_rgb(gt_dir / path.name)
+        mse = lambda a: np.mean((a - gt) ** 2)  # noqa: E731
+        gains.append(10 * np.log10(mse(img) / mse(cap_dehaze_full(img).J)))
+    check("CAP raises PSNR on SOTS sample", np.mean(gains) > 0,
           f"mean gain {np.mean(gains):+.2f} dB, improved on {sum(g > 0 for g in gains)}/{len(gains)} images")
 
     print(f"\n{'all checks passed' if not failures else f'{len(failures)} check(s) FAILED'}")

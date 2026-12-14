@@ -4,7 +4,7 @@ save the outputs and time each image.
 
 Usage (from the project root):
 
-    python src/run_classical.py --method all          # he, clahe, dcp, dcp-coarse
+    python src/run_classical.py --method all          # he, clahe, dcp, dcp-coarse, cap, cap-coarse
     python src/run_classical.py --method dcp
     python src/evaluate.py --pred results/sots_indoor/dcp --method DCP
 
@@ -28,6 +28,7 @@ import numpy as np
 from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cap import cap_dehaze  # noqa: E402
 from clahe import clahe  # noqa: E402
 from dcp import dcp_dehaze  # noqa: E402
 from histeq import histogram_equalization  # noqa: E402
@@ -42,6 +43,8 @@ METHODS = {
     "clahe": ("CLAHE", lambda img: clahe(img, tiles=(8, 8), clip_limit=2.0)),
     "dcp": ("DCP", lambda img: dcp_dehaze(img)),
     "dcp-coarse": ("DCP (no refinement)", lambda img: dcp_dehaze(img, refine=False)),
+    "cap": ("CAP", lambda img: cap_dehaze(img)),
+    "cap-coarse": ("CAP (no refinement)", lambda img: cap_dehaze(img, refine=False)),
 }
 
 
@@ -72,7 +75,7 @@ def run(key: str, hazy_dir: Path, out_root: Path, warmup: int) -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Run HE / CLAHE / DCP on a folder of hazy images.")
+    ap = argparse.ArgumentParser(description="Run HE / CLAHE / DCP / CAP on a folder of hazy images.")
     ap.add_argument("--method", required=True, choices=[*METHODS, "all"])
     ap.add_argument("--hazy", type=Path, default=ROOT / "data" / "RESIDE-IN" / "test" / "hazy")
     ap.add_argument("--out", type=Path, default=ROOT / "results" / "sots_indoor")

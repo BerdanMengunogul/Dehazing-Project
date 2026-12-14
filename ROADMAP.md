@@ -14,7 +14,7 @@ Build order. A step is ticked only when it runs end-to-end. Each phase is finish
 
 ## Phase 2 — final code + report
 
-- [ ] **7. Color Attenuation Prior**: own implementation, evaluated on SOTS
+- [x] **7. Color Attenuation Prior**: own implementation, evaluated on SOTS (`python src/run_classical.py --method cap`)
 - [ ] **8. RTTS (real haze)**: all methods; no-reference metrics NIQE, BRISQUE (+ FADE if a usable implementation exists, marked third-party)
 - [ ] **9. Analysis**: SOTS results by haze density; quality-vs-runtime plot; DCP parameter sensitivity (patch size, ω, t₀, guided filter radius)
 - [ ] **10. Final README**: reproduces everything from a fresh clone

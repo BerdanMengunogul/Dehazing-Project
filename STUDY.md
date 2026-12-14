@@ -11,7 +11,7 @@ Contents
 5. Why DCP fails on sky and white regions
 6. DehazeFormer and how it differs from the priors
 7. Metrics: PSNR, SSIM, CIEDE2000, runtime
-8. Color Attenuation Prior — _Phase 2_
+8. Color Attenuation Prior
 9. No-reference metrics: NIQE, BRISQUE, FADE — _Phase 2_
 10. Likely professor questions (15) with short answers
 
@@ -164,7 +164,8 @@ $$ J(x) = \frac{I(x) - A}{\max(t(x),\,t_0)} + A, \qquad t_0 = 0.1 $$
 ε = 10⁻⁴). They were fixed in advance and **not tuned on SOTS**: tuning on the test set would
 make the comparison unfair. Sensitivity to them is Phase 2, step 9.
 
-**Results on SOTS-indoor:** DCP 19.80 dB / SSIM 0.853 / ΔE₀₀ 7.48, 332 ms per image (CPU).
+**Results on SOTS-indoor:** DCP 19.80 dB / SSIM 0.853 / ΔE₀₀ 7.48, ~330–450 ms per image (CPU;
+the mean varies with machine load, see README §6).
 Without the refinement (step 4 skipped): 17.94 dB / 0.789 / 8.52, 57 ms. So the guided filter is
 worth +1.9 dB and +0.06 SSIM, because it removes the halos.
 
@@ -372,7 +373,68 @@ SOTS-indoor images. Any dehazing method has to beat this to be doing something u
 
 ---
 
-_Sections 8–9 are added together with the Phase 2 code._
+## 8. Color Attenuation Prior
+
+Code: `src/cap.py` (own code). Paper: Zhu, Mai, Shao, *A Fast Single Image Haze Removal
+Algorithm Using Color Attenuation Prior*, IEEE TIP 2015, DOI 10.1109/TIP.2015.2446191. All
+values below were read from the paper's text.
+
+**The prior (an observation about hazy images).** Haze does two things to a pixel: the airlight
+`A(1−t)` makes it **brighter**, and mixing with the near-white `A` makes it **less saturated**
+(greyer). Close, clear objects: brightness and saturation are about equal. Far, hazy objects:
+high brightness, low saturation. So `brightness − saturation` grows with haze density, and haze
+density grows with depth.
+
+**The model (paper eq. 8).** Depth as a linear function of HSV value `v = max(R,G,B)` and
+saturation `s = (max − min)/max`:
+
+$$ d(x) = \theta_0 + \theta_1 v(x) + \theta_2 s(x) + \varepsilon(x), \qquad \varepsilon \sim \mathcal N(0, \sigma^2) $$
+
+with **θ₀ = 0.121779, θ₁ = 0.959710, θ₂ = −0.780245** (σ = 0.041337). The coefficients are
+**learned**, not hand-set: the authors made 500 synthetic hazy images (haze-free images + random
+depth maps, 120 million pixels) and fitted θ by maximum likelihood (gradient ascent). So CAP
+sits between DCP (pure hand-made rule) and DehazeFormer (millions of learned weights): a
+hand-chosen *form* (linear in v and s) with 3 learned numbers.
+
+**Pipeline** (one function each in `cap.py`):
+1. `v`, `s` from HSV.
+2. Raw depth `d = θ₀ + θ₁v + θ₂s`.
+3. **Minimum filter**, 15×15 (paper eq. 21, r = 15). White objects are bright and unsaturated, so
+   step 2 puts them far away, like haze. Assuming depth is locally constant, the minimum over
+   the neighbourhood picks a darker or more colourful pixel next to the white object.
+4. **Guided filter** to remove the blocks from step 3 (guide = hazy RGB image). The paper uses
+   the guided filter but gives no radius or ε, so we use DCP's (r = 60, ε = 10⁻⁴): both priors
+   get the identical refinement, and the comparison isolates the prior itself.
+5. **Atmospheric light**: top 0.1 % deepest pixels, brightest of those in `I` (DCP's rule with
+   the depth map in place of the dark channel).
+6. **Recovery** (paper eq. 23): `t = e^{−βd}` with β = 1.0, and
+   $$ J = \frac{I - A}{\min(\max(t, 0.1),\, 0.9)} + A $$
+   The upper limit 0.9 always removes a little haze; the lower limit 0.1 caps amplification (DCP's t₀).
+
+**Difference from DCP, in one line.** DCP measures haze thickness with the darkest channel in
+a patch (needs a dark pixel); CAP with brightness minus saturation (needs colour). Both then
+invert the same haze model.
+
+**Results on SOTS-indoor (500 images):** CAP 21.17 dB / SSIM 0.860 / ΔE₀₀ 6.23, better than DCP
+(19.80 / 0.853 / 7.48) on all three. Without the guided filter: 20.35 / 0.834 / 6.95, so the
+refinement adds +0.8 dB (DCP: +1.9 dB). Runtime about the same as DCP: the guided filter dominates both.
+
+**Where CAP beats DCP, and where not** (per-image PSNR):
+- CAP is better on 347/500 images (+1.37 dB on average). It falls below the hazy input on only
+  4 images (DCP: 23).
+- **White surfaces: CAP fixes DCP's failure case.** Scene 1416 (white table and wall): CAP
+  17.5 dB vs. DCP 11.1 dB (+6.4 dB). The 15×15 minimum takes the depth from coloured
+  neighbours, while DCP's dark channel stays high on the whole white area.
+- **Dense haze: DCP is better.** Split the images by the hazy input's PSNR into quarters: in the
+  densest quarter DCP 20.3 dB vs. CAP 18.4 dB; in the three lighter quarters CAP leads by
+  1.4–3.3 dB.
+- **Why CAP under-corrects dense haze** (follows from the numbers): depth is largest for a white
+  pixel (v = 1, s = 0), `d = θ₀ + θ₁ ≈ 1.08`, so with β = 1, `t ≥ e^{−1.08} ≈ 0.34`. CAP never
+  amplifies by more than ~3×, while DCP can reach 10× (t₀ = 0.1). For thick haze, CAP's t is too
+  high, so haze is left in. A larger β would help dense haze but over-correct light haze: β is
+  one global constant, and the paper sets it to 1.0 for all images.
+
+_Section 9 is added with the RTTS code._
 
 ---
 
@@ -410,7 +472,7 @@ channel), then the brightest of those. §3.
 
 **8. What does the guided filter add, and how much?**
 It removes the blocks and halos of the patch-wise `t̃` by making `t` locally linear in the image colours, so `t`
-follows object edges. +1.9 dB (17.94 → 19.80) and +0.06 SSIM, at 57 → 332 ms. §3–4.
+follows object edges. +1.9 dB (17.94 → 19.80) and +0.06 SSIM, at about 60 → 350 ms (medians). §3–4.
 
 **9. Why is the guided filter O(N) whatever the radius?**
 All its terms are window means, and a window sum from cumulative sums costs two look-ups regardless of width. §4.

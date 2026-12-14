@@ -11,12 +11,12 @@ Inputs
     results/metrics.csv                  one row per method (written by evaluate.py)
     results/per_image/<method>.csv       per-image scores (written by evaluate.py)
     data/RESIDE-IN/test/hazy, .../GT     SOTS-indoor
-    results/sots_indoor/<he|clahe|dcp>   classical outputs (run_classical.py)
+    results/sots_indoor/<he|clahe|dcp|cap>   classical outputs (run_classical.py)
     results/dehazeformer_official/RESIDE-IN/dehazeformer-b/imgs   DehazeFormer-B outputs
 
 Outputs
     results/results_table.md             the comparison table (Markdown, for README/slides)
-    results/figures/compare_<name>.png   one row per image: hazy | HE | CLAHE | DCP | DehazeFormer-B | GT
+    results/figures/compare_<name>.png   one row per image: hazy | HE | CLAHE | DCP | CAP | DehazeFormer-B | GT
     results/figures/compare_all.png      the four rows in one figure
     results/figures/dcp_failure_<name>.png  why DCP fails on the failure image (dark channels,
                                          transmission), recomputed with src/dcp.py
@@ -57,6 +57,7 @@ COLUMNS = [
     ("HE", RES / "sots_indoor" / "he", "HE"),
     ("CLAHE", RES / "sots_indoor" / "clahe", "CLAHE"),
     ("DCP", RES / "sots_indoor" / "dcp", "DCP"),
+    ("CAP", RES / "sots_indoor" / "cap", "CAP"),
     ("DehazeFormer-B", RES / "dehazeformer_official" / "RESIDE-IN" / "dehazeformer-b" / "imgs",
      "DehazeFormer-B"),
     ("Ground truth", DATA / "GT", None),
@@ -70,6 +71,8 @@ TABLE_ROWS = {
     "CLAHE": ("CLAHE (luminance)", "CPU"),
     "DCP (no refinement)": ("DCP without refinement", "CPU"),
     "DCP": ("DCP + own guided filter", "CPU"),
+    "CAP (no refinement)": ("CAP without guided filter", "CPU"),
+    "CAP": ("CAP + own guided filter", "CPU"),
     "DehazeFormer-T": ("DehazeFormer-T", "GPU"),
     "DehazeFormer-S": ("DehazeFormer-S", "GPU"),
     "DehazeFormer-B": ("DehazeFormer-B", "GPU"),

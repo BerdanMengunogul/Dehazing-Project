@@ -6,7 +6,7 @@ Usage (from the project root, with the venv active):
     python src/demo.py                 # opens http://127.0.0.1:7860
     python src/demo.py --share         # also a temporary public gradio.live link
 
-Methods shown: HE, CLAHE, DCP (with our guided filter) and DehazeFormer (T, S or B, indoor
+Methods shown: HE, CLAHE, DCP and CAP (both with our guided filter) and DehazeFormer (T, S or B, indoor
 weights, chosen in the UI). The functions and parameters are exactly those used for the
 SOTS-indoor results (src/run_classical.py, src/time_dehazeformer.py): nothing is re-tuned.
 
@@ -84,7 +84,7 @@ def timed(fn, img: np.ndarray) -> tuple[np.ndarray, float]:
 
 
 def run_all(upload: np.ndarray | None, variant: str, max_side: float):
-    """Gradio callback: hazy uint8 RGB image -> 5 output images (with labels) + runtime table."""
+    """Gradio callback: hazy uint8 RGB image -> 6 output images (with labels) + runtime table."""
     if upload is None:
         raise gr.Error("Upload a hazy image first (or click one of the examples).")
     if upload.ndim == 2:                           # grayscale upload -> 3 channels
@@ -94,7 +94,7 @@ def run_all(upload: np.ndarray | None, variant: str, max_side: float):
     img = limit_size(upload[:, :, :3].astype(np.float64) / 255.0, int(max_side))
 
     results = [("Hazy input", img, None)]
-    for key in ("he", "clahe", "dcp"):
+    for key in ("he", "clahe", "dcp", "cap"):
         name, fn = METHODS[key]
         out, ms = timed(fn, img)
         results.append((name, out, ms))
@@ -125,7 +125,8 @@ def build_ui() -> gr.Blocks:
         gr.Markdown(
             "# Single-image dehazing: classical priors vs. DehazeFormer\n"
             "Upload a hazy image. It is processed by histogram equalization, CLAHE, the Dark "
-            "Channel Prior (with our own guided filter) and DehazeFormer (indoor weights). "
+            "Channel Prior, the Color Attenuation Prior (both with our own guided filter) and "
+            "DehazeFormer (indoor weights). "
             f"Runtimes: classical methods on the CPU, DehazeFormer on the GPU ({gpu}); "
             "file I/O not included. These are single runs and vary with whatever else the "
             "machine is doing; the benchmark numbers are the 500-image means in the README.")
@@ -139,7 +140,7 @@ def build_ui() -> gr.Blocks:
                                      label="Max side (px): larger images are shrunk first")
                 button = gr.Button("Dehaze", variant="primary")
                 table = gr.Markdown()
-        names = ["Hazy input", "HE", "CLAHE", "DCP", "DehazeFormer"]
+        names = ["Hazy input", "HE", "CLAHE", "DCP", "CAP", "DehazeFormer"]
         with gr.Row():
             outputs = [gr.Image(label=n, interactive=False, show_download_button=True)
                        for n in names]

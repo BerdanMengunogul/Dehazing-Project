@@ -1,5 +1,5 @@
 <#
-  One-command runner for the Phase 1 pipeline (own code).
+  One-command runner for the whole pipeline (own code).
 
   Usage (from the project folder):
     .\run_all.ps1                 # everything: check, classical, DehazeFormer, evaluate, results
@@ -72,6 +72,8 @@ function Step-Evaluate {
     Invoke-Py @("src/evaluate.py", "--pred", "results/sots_indoor/clahe", "--method", "CLAHE")
     Invoke-Py @("src/evaluate.py", "--pred", "results/sots_indoor/dcp", "--method", "DCP")
     Invoke-Py @("src/evaluate.py", "--pred", "results/sots_indoor/dcp-coarse", "--method", "DCP (no refinement)")
+    Invoke-Py @("src/evaluate.py", "--pred", "results/sots_indoor/cap", "--method", "CAP")
+    Invoke-Py @("src/evaluate.py", "--pred", "results/sots_indoor/cap-coarse", "--method", "CAP (no refinement)")
     foreach ($m in $Models) {
         Invoke-Py @("src/evaluate.py", "--pred", "results/dehazeformer_official/RESIDE-IN/dehazeformer-$m/imgs",
                     "--method", "DehazeFormer-$($m.ToUpper())")
