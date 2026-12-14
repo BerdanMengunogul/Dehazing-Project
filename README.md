@@ -204,7 +204,6 @@ src/                 own code: methods, evaluation, figures, demo
 third_party/         unmodified third-party code (DehazeFormer, MIT license)
 data/                datasets (not in git)
 results/             outputs; CSV tables are tracked, images are not
-STUDY.md             study notes: theory, methods, metrics, likely Q&A
 AI_USAGE.md          log of AI-tool usage (for the report's Statement of AI Usage)
 ```
 
@@ -273,7 +272,7 @@ PSNR / SSIM of that image. Rows chosen by the rule in step 4 of "Running" above.
 
 ![DCP failure case](results/figures/dcp_failure_1416_1.png)
 
-Why it fails (STUDY.md §5): the ground truth's own dark channel is bright on the table and wall
+Why it fails: the ground truth's own dark channel is bright on the table and wall
 (mean 0.40, the highest of all 50 scenes), so DCP reads the white surface as thick haze, the
 transmission drops to ~0.1–0.2 there, and `(I − A)/t` pushes the table to a dark purple-grey.
 
@@ -293,7 +292,7 @@ DCP stays better in dense haze. Images split into quarters by the hazy input's P
 
 The reason follows from CAP's coefficients: depth is largest for a white pixel,
 d = θ₀ + θ₁ ≈ 1.08, so with β = 1 the transmission is never below e^−1.08 ≈ 0.34. CAP therefore never treats
-more than ~⅔ of a pixel as haze (≤ 3× amplification), while DCP allows up to 90 % (t₀ = 0.1). STUDY.md §8.
+more than ~⅔ of a pixel as haze (≤ 3× amplification), while DCP allows up to 90 % (t₀ = 0.1).
 
 ## References
 
