@@ -13,7 +13,7 @@ Contents
 7. Metrics: PSNR, SSIM, CIEDE2000, runtime
 8. Color Attenuation Prior — _Phase 2_
 9. No-reference metrics: NIQE, BRISQUE, FADE — _Phase 2_
-10. Likely professor questions (15) with short answers — _filled in at the end of Phase 1_
+10. Likely professor questions (15) with short answers
 
 ---
 
@@ -372,4 +372,71 @@ SOTS-indoor images. Any dehazing method has to beat this to be doing something u
 
 ---
 
-_Sections 8–10 are added together with the corresponding code._
+_Sections 8–9 are added together with the Phase 2 code._
+
+---
+
+## 10. Likely professor questions (15) with short answers
+
+Numbers are from our own runs on the 500 SOTS-indoor images (README results table).
+
+**1. What is the haze model, and why can't you just invert it?**
+`I = J·t + A(1−t)`. Per pixel there are 3 equations (R, G, B) but 4 unknowns (3 for `J`, 1 for `t`), plus `A` for
+the whole image. That is under-determined, so every method adds knowledge: a prior (DCP) or training data (DehazeFormer). §1.
+
+**2. Why are HE and CLAHE in the comparison if they are not dehazing methods?**
+They are baselines. They only stretch contrast and never estimate `t` or `A`, so the gap to DCP shows what the physical
+model adds: HE 15.08 dB vs. DCP 19.80 dB. §2.
+
+**3. Why is HE better than CLAHE here, when CLAHE is usually called the better method?**
+SOTS haze is a global veil, and one global curve removes much of it (darkest pixels go back to black). CLAHE limits
+contrast per tile, so it sharpens local detail but leaves the global veil. 15.08 vs. 12.98 dB. §2.
+
+**4. State the dark channel prior in one sentence.**
+In haze-free, non-sky outdoor patches, at least one colour channel has some near-zero pixels, so the dark channel of
+a clear image is ≈ 0; in a hazy image it is lifted by the airlight, which makes it a haze-thickness map. §3.
+
+**5. How do you get the transmission from the dark channel?**
+Divide the model by `A`, take the dark channel of both sides, assume `t` is constant in the patch and use dark(J) ≈ 0:
+`t̃ = 1 − ω·dark(I/A)`. §3.
+
+**6. What do ω = 0.95 and t₀ = 0.1 do?**
+ω keeps 5 % of the haze so distant objects still look distant and over-correction is limited. t₀ caps the
+amplification `1/t` at 10×, so noise in dense-haze regions is not blown up. §3.
+
+**7. Why not take the brightest pixel as the atmospheric light?**
+It is often a lamp or a white object, not haze. DCP first takes the 0.1 % most haze-opaque pixels (brightest dark
+channel), then the brightest of those. §3.
+
+**8. What does the guided filter add, and how much?**
+It removes the blocks and halos of the patch-wise `t̃` by making `t` locally linear in the image colours, so `t`
+follows object edges. +1.9 dB (17.94 → 19.80) and +0.06 SSIM, at 57 → 332 ms. §3–4.
+
+**9. Why is the guided filter O(N) whatever the radius?**
+All its terms are window means, and a window sum from cumulative sums costs two look-ups regardless of width. §4.
+
+**10. Where and why does DCP fail?**
+On bright, colourless surfaces (sky; in SOTS white tables and walls): their dark channel is high without haze, so
+DCP sees thick haze, `t` is too low, and `(I−A)/t` darkens them and adds colour casts. Scene 1416: GT dark-channel mean
+0.40 (median scene 0.19), ~11.0 dB, worse than the hazy input. §5.
+
+**11. Did you tune the parameters on SOTS?**
+No. All parameters are the papers' values, fixed before running. Tuning on the test set would bias the comparison.
+Sensitivity to them is studied separately (Phase 2, step 9).
+
+**12. Why is DehazeFormer 18 dB better than DCP?**
+It was trained on ITS, which is made with the *same* haze model and the *same kind* of indoor scenes as SOTS, so SOTS is
+in-distribution for it, while DCP's prior was observed on outdoor images and breaks on white indoor surfaces. That makes
+SOTS a favourable test for it; real haze (RTTS) is the fairer test. §6.
+
+**13. Is DehazeFormer's output layer related to the haze model?**
+Yes: it outputs `J = K⊙I − B + I`. With `K = 1/t − 1`, `B = A(1/t − 1)` this is exactly the haze model solved for `J`,
+but `K` and `B` are learned per pixel, not derived from a prior. §6.
+
+**14. Why three metrics and not just PSNR?**
+PSNR is plain pixel error and over-weights global brightness shifts; SSIM measures local contrast and structure, which
+haze destroys; CIEDE2000 catches colour casts, a typical prior-based failure. §7.
+
+**15. Are the runtimes comparable?**
+Only roughly: classical methods run in NumPy on the CPU, DehazeFormer on the GPU; both are timed over the same span
+(image in memory → image in memory, no file I/O, after warm-up). The table labels the device. §7.

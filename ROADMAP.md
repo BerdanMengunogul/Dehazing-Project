@@ -10,7 +10,7 @@ Build order. A step is ticked only when it runs end-to-end. Each phase is finish
 - [x] **3. Classical methods from scratch**: histogram equalization, CLAHE, own guided filter, Dark Channel Prior (`python src/verify_classical.py` passes)
 - [x] **5. Results** (`python src/make_results.py`): one table (all methods × PSNR / SSIM / CIEDE2000 / runtime); side-by-side figures for ~4 images (hazy / HE / CLAHE / DCP / DehazeFormer / GT), including one DCP failure case (sky / white regions)
 - [x] **6. Demo** (`python src/demo.py`): Gradio app, upload a hazy image → all methods side by side with runtimes
-- [ ] **STUDY.md for Phase 1**: each method, metrics, DehazeFormer vs. priors, why DCP fails on sky, 15 likely questions with answers
+- [x] **STUDY.md for Phase 1**: each method, metrics, DehazeFormer vs. priors, why DCP fails on sky, 15 likely questions with answers
 
 ## Phase 2 — final code + report
 
